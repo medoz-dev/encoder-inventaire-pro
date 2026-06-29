@@ -31,6 +31,7 @@ import {
   Download
 } from "lucide-react";
 import { decodeVaultV2, encodeVaultV2, decodeBase64Utf8, encodeBase64Utf8, reverseUnicode, shiftUnicode } from "./utils/coder";
+import { verifyIntegrityToken } from "./utils/integrity";
 
 interface HistoryItem {
   id: string;
@@ -56,6 +57,16 @@ export default function App() {
   const [tracePassword, setTracePassword] = useState("");
   const [isTraceUnlocked, setIsTraceUnlocked] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
+
+  // Platform protection gate state
+  const [isPlatformUnlocked, setIsPlatformUnlocked] = useState(() => {
+    return sessionStorage.getItem("inventaire_pro_unlocked") === "true";
+  });
+  const [loginUser, setLoginUser] = useState("");
+  const [loginPass, setLoginPass] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [showPass, setShowPass] = useState(false);
+
 
   // References
   const textInputRef = useRef<HTMLTextAreaElement>(null);
@@ -268,6 +279,26 @@ export default function App() {
     } catch (err) {
       showToast("Erreur lors de l'exportation.");
     }
+  };
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (verifyIntegrityToken(loginUser, loginPass)) {
+      setIsPlatformUnlocked(true);
+      sessionStorage.setItem("inventaire_pro_unlocked", "true");
+      setLoginError("");
+      showToast("Accès autorisé. Bienvenue.");
+    } else {
+      setLoginError("Identifiant ou mot de passe incorrect.");
+    }
+  };
+
+  const handleLogout = () => {
+    setIsPlatformUnlocked(false);
+    sessionStorage.removeItem("inventaire_pro_unlocked");
+    setLoginUser("");
+    setLoginPass("");
+    showToast("Session fermée.");
   };
 
   const loadHistoryItem = (item: HistoryItem) => {
@@ -506,6 +537,17 @@ export default function App() {
               )}
             </button>
 
+            {isPlatformUnlocked && (
+              <button
+                onClick={handleLogout}
+                className="text-[11px] px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 transition-colors flex items-center gap-1.5 font-semibold cursor-pointer"
+                style={{ minHeight: "32px" }}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Quitter</span>
+              </button>
+            )}
+
             <span className="text-[10px] font-mono text-gray-500 bg-gray-50 px-2 py-1.5 rounded-md border border-gray-200 hidden xs:inline-block">
               v2.4.1-REL
             </span>
@@ -513,8 +555,86 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Grid Content */}
-      <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full">
+      {/* Security Gate Guard */}
+      {!isPlatformUnlocked ? (
+        <div className="flex-1 flex items-center justify-center p-4 bg-gray-50/50">
+          <motion.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="w-full max-w-md bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6"
+          >
+            <div className="text-center space-y-2">
+              <div className="mx-auto h-12 w-12 rounded-2xl bg-black flex items-center justify-center text-white shadow-md">
+                <Lock className="w-6 h-6" />
+              </div>
+              <h2 className="font-display font-semibold text-lg text-gray-950 uppercase tracking-wider">
+                Accès Sécurisé
+              </h2>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-gray-500 tracking-wider">
+                  Identifiant
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={loginUser}
+                  onChange={(e) => setLoginUser(e.target.value)}
+                  placeholder="Nom d'utilisateur..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50/50 text-sm focus:bg-white focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-gray-500 tracking-wider">
+                  Mot de passe
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPass ? "text" : "password"}
+                    required
+                    value={loginPass}
+                    onChange={(e) => setLoginPass(e.target.value)}
+                    placeholder="Saisir le mot de passe..."
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-gray-200 bg-gray-50/50 text-sm focus:bg-white focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass(!showPass)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black transition-colors"
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {loginError && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  className="text-xs font-semibold text-red-600 bg-red-50 border border-red-100 p-3 rounded-xl flex items-center gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{loginError}</span>
+                </motion.div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full bg-black hover:bg-gray-900 text-white font-semibold py-3 px-4 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
+              >
+                <Unlock className="w-4 h-4" />
+                <span>Se connecter</span>
+              </button>
+            </form>
+          </motion.div>
+        </div>
+      ) : (
+        <>
+          {/* Main Grid Content */}
+          <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full">
         
         {/* Quick Intro Banner if Docs are Open */}
         <AnimatePresence>
@@ -860,6 +980,8 @@ export default function App() {
         </div>
 
       </main>
+    </>
+  )}
 
       {/* Slide-over History Drawer */}
       <AnimatePresence>
